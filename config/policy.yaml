@@ -1,0 +1,73 @@
+# Company AP policy. Every deterministic rule reads its thresholds from here,
+# and the SHA-256 of this file is stamped on every decision in the audit log.
+version: "2026.12-1"
+currency: USD
+
+extraction:
+  field_confidence_floor: 0.85        # below this a field is treated as unreadable -> human
+  required_fields: [vendor_name, invoice_number, invoice_date, total, po_number]
+  critical_fields: [vendor_name, invoice_number, total, bank_account]   # low confidence here is always an exception
+
+vendor:
+  name_match_accept: 92               # rapidfuzz score: accept vendor match
+  name_match_uncertain: 80            # between uncertain and accept -> human confirms vendor
+
+matching:
+  mapping_score_floor: 0.80           # model/heuristic line->PO mapping below this -> human confirms
+  price_tolerance_pct: 2.0            # unit price may differ from PO by max(pct, abs)
+  price_tolerance_abs: 0.50
+  quantity_rule: not_exceed           # exact | not_exceed  (invoice qty must not exceed PO qty)
+  po_total_tolerance_pct: 1.0         # invoice subtotal vs PO total
+
+arithmetic:
+  tolerance_abs: 0.02                 # rounding slack for line/total sums
+
+duplicates:
+  date_window_days: 30                # same vendor + same total within window -> suspected duplicate
+
+approval:
+  auto_approve_limit: 5000.00         # only clean invoices strictly below this may be auto-approved
+  role_rank: {ap_clerk: 1, ap_manager: 2, controller: 3, cfo: 4}
+  matrix:                             # first row with invoice total < max_total applies
+    - {max_total: 5000.00,   role: ap_clerk,   approvals: 1}
+    - {max_total: 25000.00,  role: ap_manager, approvals: 1}
+    - {max_total: 100000.00, role: controller, approvals: 2}
+    - {max_total: .inf,      role: cfo,        approvals: 2}
+  min_reason_chars: 10
+  # Approving AND rejecting both need the required role (one rejection is enough to stop payment).
+
+payments:
+  allowed_methods: [ach, bank transfer, wire, check, cheque, eft, direct deposit]
+  blocked_keywords: [crypto, bitcoin, btc, ethereum, usdt, gift card, cash, western union, moneygram, zelle, venmo]
+
+# What each failed check does. action: review | reject.  min_role raises the approver level.
+findings:
+  UNREADABLE_FIELD:      {category: unreadable,     action: review}
+  LOW_CONFIDENCE_FIELD:  {category: unreadable,     action: review}
+  VENDOR_UNKNOWN:        {category: unknown_vendor, action: review, min_role: ap_manager}
+  VENDOR_MATCH_UNCERTAIN: {category: unknown_vendor, action: review}
+  TAX_ID_MISMATCH:       {category: unknown_vendor, action: review, min_role: ap_manager}
+  BANK_ACCOUNT_CHANGED:  {category: bank_change,    action: review, min_role: controller}
+  ARITHMETIC_LINES:      {category: arithmetic,     action: review}
+  ARITHMETIC_TOTAL:      {category: arithmetic,     action: review}
+  DUPLICATE_EXACT:       {category: duplicate,      action: reject}
+  DUPLICATE_SUSPECTED:   {category: duplicate,      action: review}
+  PO_MISSING:            {category: missing_po,     action: review}
+  PO_NOT_FOUND:          {category: missing_po,     action: review}
+  PO_VENDOR_MISMATCH:    {category: missing_po,     action: review, min_role: ap_manager}
+  PO_CLOSED:             {category: missing_po,     action: review}
+  QTY_MISMATCH:          {category: qty_mismatch,   action: review}
+  PRICE_MISMATCH:        {category: price_mismatch, action: review}
+  LINE_UNMATCHED:        {category: match_uncertain, action: review}
+  LINE_MAPPING_UNCERTAIN: {category: match_uncertain, action: review}
+  PO_TOTAL_EXCEEDED:     {category: price_mismatch, action: review}
+  PAYMENT_METHOD_NOT_ALLOWED: {category: payment_risk, action: review, min_role: controller}
+  PAYMENT_METHOD_UNUSUAL: {category: payment_risk,   action: review, min_role: ap_manager}
+  CODE_UNREADABLE:       {category: document_integrity, action: review}
+  AMBIGUOUS_DATE:        {category: ambiguous_field, action: review}
+
+# Assumptions for the "review time saved" estimate in the eval report.
+review_time:
+  manual_minutes_per_invoice: 12.0    # keying + matching + approval routing by hand
+  exception_review_minutes: 4.0       # reviewer sees pre-filled fields, highlighted evidence, failed rule
+  auto_approved_spot_check_minutes: 0.5

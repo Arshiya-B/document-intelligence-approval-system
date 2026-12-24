@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.egg-info/
+.env
+data/invoices/
+data/master/
+data/*.db
+eval/results/
+.pytest_cache/
+data/uploads/
+.DS_Store

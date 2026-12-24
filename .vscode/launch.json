@@ -1,0 +1,10 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {"name": "Generate synthetic data", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/synth/generate.py", "cwd": "${workspaceFolder}"},
+    {"name": "Eval (offline mock)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/eval/run_eval.py", "cwd": "${workspaceFolder}"},
+    {"name": "Eval (Claude, 10 invoices)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/eval/run_eval.py", "args": ["--extractor", "claude", "--limit", "10"], "cwd": "${workspaceFolder}"},
+    {"name": "API (uvicorn)", "type": "debugpy", "request": "launch", "module": "uvicorn", "args": ["docintel.api.app:app", "--reload"], "cwd": "${workspaceFolder}"},
+    {"name": "Reviewer UI (streamlit)", "type": "debugpy", "request": "launch", "module": "streamlit", "args": ["run", "src/docintel/ui/reviewer.py"], "cwd": "${workspaceFolder}"}
+  ]
+}
